@@ -91,6 +91,7 @@
   "lint-staged": {
     "**/*.{ts,json}": []
   },
+  "homepage": "https://docs.nestjs.com/mcp/overview",
   "repository": {
     "type": "git",
     "url": "https://github.com/nestjs/mcp"
