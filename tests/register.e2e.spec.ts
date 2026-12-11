@@ -437,7 +437,7 @@ describe('McpRegistry.register()', () => {
       expect(registry.tools.map((tool) => tool.name)).not.toContain('scoped');
     });
 
-    it('rejects a missing name, an unknown kind, a resource URI that is no URI and an empty URI template', async () => {
+    it('rejects a missing name, an unknown kind, a resource URI that is no URI and a URI template that is empty or does not parse', async () => {
       const registry = await registryOf(appModule());
       const before = registry.size;
 
@@ -462,6 +462,15 @@ describe('McpRegistry.register()', () => {
           name: 'empty',
           host: DataTools,
           options: { uriTemplate: '' },
+          handler: () => 'x',
+        }),
+      ).toThrow(/a resource template needs \{ uriTemplate \}/);
+      expect(() =>
+        registry.register({
+          kind: 'resource-template',
+          name: 'unclosed',
+          host: DataTools,
+          options: { uriTemplate: 'notes://{id' },
           handler: () => 'x',
         }),
       ).toThrow(/a resource template needs \{ uriTemplate \}/);

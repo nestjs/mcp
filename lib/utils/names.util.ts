@@ -1,3 +1,5 @@
+import { UriTemplate } from '@modelcontextprotocol/server';
+
 /** SEP-986 tool names; the SDK warns on every registration of a name outside it, so it is checked once, here. */
 const TOOL_NAME = /^[A-Za-z0-9_](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9_])?$/;
 
@@ -27,5 +29,21 @@ export function assertScopes(scopes: unknown, where: string): asserts scopes is 
     throw new TypeError(
       `${where}: { scopes } must be a non-empty array of OAuth scope tokens (printable ASCII, no spaces, quotes or backslashes).`,
     );
+  }
+}
+
+/**
+ * Whether `value` is a URI template the SDK can parse. It parses the template again for every server it builds, so one
+ * it can't parse would fail every request rather than the startup.
+ */
+export function isUriTemplate(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0) {
+    return false;
+  }
+  try {
+    new UriTemplate(value);
+    return true;
+  } catch {
+    return false;
   }
 }

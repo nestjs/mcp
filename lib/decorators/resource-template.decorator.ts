@@ -1,4 +1,5 @@
 import type { ResourceTemplateOptions } from '../interfaces/primitive-options.interface.js';
+import { isUriTemplate } from '../utils/names.util.js';
 import { definePrimitive } from './define-primitive.util.js';
 
 /**
@@ -14,7 +15,7 @@ import { definePrimitive } from './define-primitive.util.js';
  * ```
  */
 export function ResourceTemplate(options: ResourceTemplateOptions): MethodDecorator {
-  if (typeof options?.uriTemplate !== 'string' || options.uriTemplate.length === 0) {
+  if (!isUriTemplate(options?.uriTemplate)) {
     throw new TypeError(
       `@ResourceTemplate() needs { uriTemplate }: an RFC 6570 URI template, such as "notes://{id}". Got ${String(options?.uriTemplate)}.`,
     );

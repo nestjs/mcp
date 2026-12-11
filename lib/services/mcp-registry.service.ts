@@ -18,7 +18,7 @@ import {
   MCP_PARAMS_METADATA,
   MCP_PRIMITIVE_METADATA,
 } from '../mcp.constants.js';
-import { assertName, assertScopes, assertToolName } from '../utils/names.util.js';
+import { assertName, assertScopes, assertToolName, isUriTemplate } from '../utils/names.util.js';
 import { prepareSchema } from '../utils/schema.util.js';
 
 /** A method behind Nest's enhancers: called as `(input, context)`. */
@@ -301,7 +301,7 @@ function assertLocation(metadata: McpPrimitiveMetadata, where: string) {
     }
   } else if (metadata.kind === 'resource-template') {
     const { uriTemplate } = metadata.options;
-    if (typeof uriTemplate !== 'string' || uriTemplate.length === 0) {
+    if (!isUriTemplate(uriTemplate)) {
       throw new TypeError(
         `${where}: a resource template needs { uriTemplate }: an RFC 6570 URI template, such as "notes://{id}". Got ${String(uriTemplate)}.`,
       );

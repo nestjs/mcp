@@ -18,7 +18,7 @@ import { APP_GUARD, Reflector } from '@nestjs/core';
 import { fromJsonSchema, type StandardSchemaWithJSON } from '@modelcontextprotocol/server';
 import { Test } from '@nestjs/testing';
 import * as z from 'zod';
-import { McpModule, McpRegistry, Prompt, Resource, Tool } from '../lib/index.js';
+import { McpModule, McpRegistry, Prompt, Resource, ResourceTemplate, Tool } from '../lib/index.js';
 import { connectMcpClient } from '../lib/testing/index.js';
 import { StoreTokenVerifier, TokenModule } from './fixtures/auth/auth.module.js';
 import { createApp, urlOf } from './support/adapters.js';
@@ -424,6 +424,10 @@ describe('McpModule', () => {
 
     it('refuse a resource without an absolute URI', () => {
       expect(() => Resource({ uri: 'notes' })).toThrow('@Resource() needs { uri }');
+    });
+
+    it('refuse a resource template that does not parse, rather than failing every request', () => {
+      expect(() => ResourceTemplate({ uriTemplate: 'notes://{id' })).toThrow('@ResourceTemplate() needs { uriTemplate }');
     });
   });
 });
