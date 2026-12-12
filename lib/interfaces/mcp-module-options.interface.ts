@@ -87,8 +87,13 @@ export interface McpModuleOptions {
   description?: string;
   websiteUrl?: string;
   icons?: Icon[];
-  /** Instructions for the model on how to use the server, sent to clients. */
-  instructions?: string;
+  /**
+   * Instructions for the model on how to use the server, sent to clients. A function picks them for each server
+   * instance from what it is built for, as `filter` picks its primitives, e.g. to describe only the data a token can
+   * reach. It runs where `filter` runs, once per server instance, and under the same rules: when it throws, the request
+   * (or connection) fails; when it returns `undefined`, the server sends no instructions.
+   */
+  instructions?: string | ((serving: McpServing) => string | undefined | Promise<string | undefined>);
   /**
    * The modules whose providers are searched for tools, resources and prompts. Default: every module of the
    * application.
