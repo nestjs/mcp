@@ -49,7 +49,8 @@ export class McpServerFactory {
 
   async create(serving: McpServing): Promise<McpServer> {
     const primitives = await this.select(serving);
-    const { name, version, title, description, websiteUrl, icons, instructions } = this.options;
+    const instructions = await this.instructionsFor(serving);
+    const { name, version, title, description, websiteUrl, icons } = this.options;
     const server = new McpServer(
       {
         name,
@@ -93,6 +94,19 @@ export class McpServerFactory {
       this.registerPrompt(server, prompt, serving);
     }
     return server;
+  }
+
+  /** The `instructions` option, or what it returns for `serving` when it is a function. */
+  private async instructionsFor(serving: McpServing): Promise<string | undefined> {
+    const { instructions } = this.options;
+    if (typeof instructions !== 'function') {
+      return instructions;
+    }
+    const resolved = await instructions(serving);
+    if (resolved !== undefined && typeof resolved !== 'string') {
+      throw new TypeError('McpModule: the `instructions` option returned neither a string nor undefined.');
+    }
+    return resolved;
   }
 
   /** The registry's primitives the `filter` option keeps for `serving`; all of them without it. */
