@@ -2,9 +2,10 @@
  * The `instructions` option as a function: the instructions the server instance built for one request or connection
  * sends, picked from what it is built for, as `filter` picks its primitives.
  */
+import { PassThrough } from 'node:stream';
 import { Injectable, Module, type INestApplication, type Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { McpModule, Tool, type McpModuleOptions, type McpServing } from '../lib/index.js';
+import { McpModule, McpStdioServer, Tool, type McpModuleOptions, type McpServing } from '../lib/index.js';
 import { connectMcpClient } from '../lib/testing/index.js';
 import { createApp, urlOf } from './support/adapters.js';
 import { connect, eras } from './support/clients.js';
@@ -99,9 +100,11 @@ describe('instructions', () => {
   });
 
   it('sends no instructions when it returns undefined', async () => {
-    const moduleRef = await init(moduleWith(() => undefined));
+    const instructions = vi.fn(() => undefined);
+    const moduleRef = await init(moduleWith(instructions));
     const client = await connectMcpClient(moduleRef);
 
+    expect(instructions).toHaveBeenCalled();
     expect(client.getInstructions()).toBeUndefined();
     expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(['browse']);
 
@@ -124,5 +127,46 @@ describe('instructions', () => {
     const app = await createApp('express', moduleWith((() => 42) as unknown as McpModuleOptions['instructions']));
     await expect(connect(await urlOf(app), 'legacy')).rejects.toThrow();
     await app.close();
+  });
+});
+
+describe('instructions over stdio', () => {
+  it('sends the connection the instructions picked for it', async () => {
+    const servings: McpServing[] = [];
+    const moduleRef = await init(
+      moduleWith((serving) => {
+        servings.push(serving);
+        return 'Browse the catalog.';
+      }),
+    );
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const listening = moduleRef.get(McpStdioServer).listen({ stdin, stdout });
+    let buffer = '';
+    const response = new Promise<any>((resolve) =>
+      stdout.on('data', (chunk) => {
+        buffer += String(chunk);
+        const newline = buffer.indexOf('\n');
+        if (newline >= 0) {
+          resolve(JSON.parse(buffer.slice(0, newline)));
+        }
+      }),
+    );
+
+    stdin.write(
+      `${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'raw', version: '1.0.0' } },
+      })}\n`,
+    );
+
+    expect((await response).result.instructions).toBe('Browse the catalog.');
+    expect(servings).toEqual([{ transport: 'stdio', era: 'legacy' }]);
+
+    stdin.end();
+    await listening;
+    await moduleRef.close();
   });
 });
