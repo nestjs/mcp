@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   Optional,
+  type BeforeApplicationShutdown,
   type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -36,10 +37,16 @@ interface PlatformRequestStore {
  * controller hands it the platform's request and response; the in-memory test client calls `fetch()`.
  */
 @Injectable()
-export class McpHttpService implements OnModuleInit, OnApplicationShutdown {
+export class McpHttpService implements OnModuleInit, BeforeApplicationShutdown, OnApplicationShutdown {
   private readonly logger = new Logger('McpModule');
   private readonly platformRequests = new AsyncLocalStorage<PlatformRequestStore>();
   private readonly handler: McpHttpHandler;
+  /**
+   * Serves `subscriptions/listen`, whose streams last until the client leaves. They have a handler of their own to be
+   * ended first on shutdown: a handler's `close()` also cuts the calls in progress.
+   */
+  private readonly subscriptions: McpHttpHandler;
+  private closing = false;
   private readonly auth: McpAuthGate | undefined;
   private readonly maxBodySize: number;
   /** The hostnames the `Host` header must name; `undefined`, not checked. */
@@ -72,30 +79,33 @@ export class McpHttpService implements OnModuleInit, OnApplicationShutdown {
       this.auth = new McpAuthGate(options.auth, verifier ?? (configured as McpTokenVerifier), this.logger);
     }
 
-    this.handler = createMcpHandler(
-      async ({ era, authInfo, requestInfo }) => {
-        try {
-          return await factory.create({
-            era,
-            transport: 'http',
-            authInfo,
-            requestInfo,
-            request: this.platformRequests.getStore()?.request,
-          });
-        } catch (error) {
-          this.logger.error(`Could not build the MCP server: ${(error as Error)?.message}`, (error as Error)?.stack);
-          throw error;
-        }
-      },
-      {
-        ...(http.legacy && { legacy: http.legacy }),
-        ...(http.responseMode && { responseMode: http.responseMode }),
-        maxRequestBodySize: this.maxBodySize,
-        // Rejected requests (a wrong protocol version, missing headers) are reported here too: the client has its
-        // answer, so they are debug output.
-        onerror: (error) => this.logger.debug?.(`MCP request rejected: ${error.message}`),
-      },
-    );
+    const createHandler = () =>
+      createMcpHandler(
+        async ({ era, authInfo, requestInfo }) => {
+          try {
+            return await factory.create({
+              era,
+              transport: 'http',
+              authInfo,
+              requestInfo,
+              request: this.platformRequests.getStore()?.request,
+            });
+          } catch (error) {
+            this.logger.error(`Could not build the MCP server: ${(error as Error)?.message}`, (error as Error)?.stack);
+            throw error;
+          }
+        },
+        {
+          ...(http.legacy && { legacy: http.legacy }),
+          ...(http.responseMode && { responseMode: http.responseMode }),
+          maxRequestBodySize: this.maxBodySize,
+          // Rejected requests (a wrong protocol version, missing headers) are reported here too: the client has its
+          // answer, so they are debug output.
+          onerror: (error) => this.logger.debug?.(`MCP request rejected: ${error.message}`),
+        },
+      );
+    this.handler = createHandler();
+    this.subscriptions = createHandler();
   }
 
   /** Serves the protected resource metadata, at the origin's root (no global prefix), when `auth` is configured. */
@@ -112,6 +122,12 @@ export class McpHttpService implements OnModuleInit, OnApplicationShutdown {
         adapter.reply(response, metadata, 200);
       });
     }
+  }
+
+  /** Ends the subscriptions: Nest waits for every response before it closes the HTTP server, and theirs never end. */
+  async beforeApplicationShutdown() {
+    this.closing = true;
+    await this.subscriptions.close();
   }
 
   async onApplicationShutdown() {
@@ -139,8 +155,15 @@ export class McpHttpService implements OnModuleInit, OnApplicationShutdown {
       authInfo = result;
     }
 
+    // The SDK refuses a request whose `Mcp-Method` header is not the method in its body.
+    const subscribes = request.headers.get('mcp-method') === 'subscriptions/listen';
+    if (subscribes && this.closing) {
+      return jsonRpcError(503, 'The server is shutting down');
+    }
+    const handler = subscribes ? this.subscriptions : this.handler;
+
     return this.platformRequests.run({ request: platformRequest }, () =>
-      this.handler.fetch(request, {
+      handler.fetch(request, {
         ...(authInfo && { authInfo }),
         ...(parsedBody !== undefined && { parsedBody }),
       }),
