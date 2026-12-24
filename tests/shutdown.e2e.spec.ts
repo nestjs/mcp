@@ -67,6 +67,36 @@ describe.each(adapters.map((adapter) => adapter.name))('shutdown on %s', (adapte
     await closed;
   });
 
+  it('ends a subscription that was still being set up', async () => {
+    const setup = new EventEmitter();
+    @Module({
+      imports: [
+        McpModule.forRoot({
+          name: 'reports',
+          version: '1.0.0',
+          filter: async (primitives) => {
+            setup.emit('started');
+            await once(setup, 'finish');
+            return primitives;
+          },
+        }),
+      ],
+      providers: [ReportTools],
+    })
+    class SlowModule {}
+    const slow = await createApp(adapter, SlowModule);
+    const started = once(setup, 'started');
+    const raw = subscribe(await urlOf(slow));
+    await started;
+
+    const closed = slow.close();
+    // Past the shutdown hooks, with the HTTP server waiting for the subscription.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    setup.emit('finish');
+    expect(await messageOf(await raw)).toMatchObject({ id: 1, result: { resultType: 'complete' } });
+    await closed;
+  });
+
   it('refuses a subscription once the shutdown has started', async () => {
     await app.get(McpHttpService).beforeApplicationShutdown();
 

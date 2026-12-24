@@ -162,12 +162,17 @@ export class McpHttpService implements OnModuleInit, BeforeApplicationShutdown, 
     }
     const handler = subscribes ? this.subscriptions : this.handler;
 
-    return this.platformRequests.run({ request: platformRequest }, () =>
+    const response = await this.platformRequests.run({ request: platformRequest }, () =>
       handler.fetch(request, {
         ...(authInfo && { authInfo }),
         ...(parsedBody !== undefined && { parsedBody }),
       }),
     );
+    // One that was still being set up when the shutdown started has opened after the others were ended.
+    if (subscribes && this.closing) {
+      await this.subscriptions.close();
+    }
+    return response;
   }
 
   /**
