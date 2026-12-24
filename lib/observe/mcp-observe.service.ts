@@ -1,43 +1,37 @@
-import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
-
-/** A variable, so that bundlers and the compiler leave the optional package alone. */
-const OBSERVE_PACKAGE: string = '@nestjs/observe';
+import { Injectable, type InjectionToken, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
 
 /** The part of `@nestjs/observe`'s `TracerService` used here. */
 interface ObserveTracer {
   setOperationId(operationId: string): void;
 }
 
+function isNamed(token: InjectionToken, name: string): boolean {
+  return typeof token === 'function' && token.name === name;
+}
+
 /**
- * Names NestJS Observe operations after MCP calls (`tools/call add`), when `@nestjs/observe` is installed and its
- * module imported: every call arrives as the same `POST /mcp`, which would otherwise be all an operation is called.
- * Nothing happens without it; it is never a dependency.
+ * Names NestJS Observe operations after MCP calls (`tools/call add`), when the application imports its module: every
+ * call arrives as the same `POST /mcp`, which would otherwise be all an operation is called.
  */
 @Injectable()
 export class McpObserve implements OnApplicationBootstrap {
   private readonly logger = new Logger('McpModule');
   private tracer: ObserveTracer | undefined;
 
-  constructor(private readonly moduleRef: ModuleRef) {}
+  constructor(private readonly discovery: DiscoveryService) {}
 
-  async onApplicationBootstrap() {
-    let observe: { TracerService?: abstract new (...args: never[]) => ObserveTracer };
+  onApplicationBootstrap() {
+    this.tracer = this.findTracer();
+  }
+
+  /** Found by name: importing the optional package fails in a bundle, or adds it to apps that don't use it. */
+  private findTracer(): ObserveTracer | undefined {
+    const tracers = this.discovery.getProviders().filter(({ token }) => isNamed(token, 'TracerService'));
     try {
-      observe = await import(OBSERVE_PACKAGE);
+      return tracers.map(({ instance }) => instance).find((instance) => typeof instance?.setOperationId === 'function');
     } catch {
-      return; // not installed
-    }
-    if (!observe.TracerService) {
-      return;
-    }
-    try {
-      const tracer = this.moduleRef.get(observe.TracerService, { strict: false });
-      if (typeof tracer?.setOperationId === 'function') {
-        this.tracer = tracer;
-      }
-    } catch {
-      // Installed, but ObserveModule is not imported by this application.
+      return undefined; // another TracerService, which can't be read yet
     }
   }
 
