@@ -3,7 +3,8 @@
  * hosted connectors) and localhost pages pass, a page from another site gets 403. A list replaces the default, and
  * `false` turns the check off. The `Host` header is only checked with `allowedHosts`.
  */
-import { Injectable, Module, type INestApplication, type Type } from '@nestjs/common';
+import { Injectable, Logger, Module, type INestApplication, type Type } from '@nestjs/common';
+import type { MockInstance } from 'vitest';
 import { McpModule, Tool, type McpHttpOptions } from '../lib/index.js';
 import { adapters, createApp, urlOf } from './support/adapters.js';
 import { connect, text } from './support/clients.js';
@@ -138,4 +139,43 @@ it('refuses an allowedOrigins option that is neither a list nor false', async ()
   await expect(
     Test.createTestingModule({ imports: [moduleWith({ allowedOrigins: 'localhost' as never })] }).compile(),
   ).rejects.toThrow('`http.allowedOrigins` must be a list of hostnames');
+});
+
+describe('an entry that is not a hostname', () => {
+  let warnings: MockInstance<Logger['warn']>;
+
+  beforeEach(() => {
+    warnings = vi.spyOn(Logger.prototype, 'warn').mockReturnValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const start = async (http: McpHttpOptions) => {
+    const { Test } = await import('@nestjs/testing');
+    await Test.createTestingModule({ imports: [moduleWith(http)] }).compile();
+  };
+
+  it.each<[McpHttpOptions, string]>([
+    [{ allowedHosts: ['localhost:3000'] }, '`http.allowedHosts`: "localhost:3000" matches no request.'],
+    [{ allowedHosts: ['[::1]:3000'] }, '`http.allowedHosts`: "[::1]:3000" matches no request.'],
+    [{ allowedHosts: ['::1'] }, '`http.allowedHosts`: "::1" matches no request.'],
+    [{ allowedHosts: ['localhost', ' mcp.example.com'] }, '`http.allowedHosts`: " mcp.example.com" matches no request.'],
+    [{ allowedHosts: ['moz-extension://*'] }, '`http.allowedHosts`: "moz-extension://*" matches no request.'],
+    [{ allowedOrigins: ['https://app.example.com'] }, '`http.allowedOrigins`: "https://app.example.com" matches no request.'],
+    [{ allowedOrigins: ['*.example.com'] }, '`http.allowedOrigins`: "*.example.com" matches no request.'],
+    [{ allowedOrigins: ['https://*'] }, '`http.allowedOrigins`: "https://*" matches no request.'],
+  ])('is reported at startup: %j', async (http, message) => {
+    await start(http);
+    expect(warnings).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message));
+  });
+
+  it('is the only one reported', async () => {
+    await start({
+      allowedHosts: ['localhost', '127.0.0.1', '[::1]', 'mcp.example.com'],
+      allowedOrigins: ['App.example.com', 'abcdefgh', 'moz-extension://*'],
+    });
+    expect(warnings).not.toHaveBeenCalled();
+  });
 });

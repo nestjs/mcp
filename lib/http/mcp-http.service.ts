@@ -63,11 +63,13 @@ export class McpHttpService implements OnModuleInit, BeforeApplicationShutdown, 
   ) {
     const http = options.http ?? {};
     this.maxBodySize = http.maxRequestBodySize ?? DEFAULT_MAX_REQUEST_BODY_SIZE;
-    this.allowedHosts = hostnames(http.allowedHosts, 'allowedHosts');
+    this.allowedHosts = hostnames(http.allowedHosts, 'allowedHosts', this.logger);
     // On by default: a page on another site, in a user's browser, must not reach the server (requests without an
     // Origin, from clients outside a browser, pass).
     this.allowedOrigins =
-      http.allowedOrigins === false ? undefined : (hostnames(http.allowedOrigins, 'allowedOrigins') ?? localhostAllowedOrigins());
+      http.allowedOrigins === false
+        ? undefined
+        : (hostnames(http.allowedOrigins, 'allowedOrigins', this.logger) ?? localhostAllowedOrigins());
     if (options.auth) {
       const configured = options.auth.verifier;
       if (!verifier && typeof configured === 'function') {
@@ -234,7 +236,13 @@ export class McpHttpService implements OnModuleInit, BeforeApplicationShutdown, 
 /** Headers that describe the body Fastify would have sent, not the one the endpoint writes. */
 const FRAMING_HEADERS = new Set(['content-length', 'content-encoding', 'transfer-encoding', 'connection']);
 
-function hostnames(value: unknown, option: string): string[] | undefined {
+/** A scheme, a path, a port (the colons of an IPv6 address are in brackets), a wildcard or a space. */
+const MORE_THAN_A_HOSTNAME = /[\s/*]|:(?![^[]*\]$)/;
+
+/** `<scheme>://*`, which `allowedOrigins` takes for browser extensions but not for websites. */
+const EXTENSION_WILDCARD = /^(?!https?:)[a-z][a-z0-9+.-]*:\/\/\*$/;
+
+function hostnames(value: unknown, option: 'allowedHosts' | 'allowedOrigins', logger: Logger): string[] | undefined {
   if (value === undefined) {
     return undefined;
   }
@@ -243,6 +251,13 @@ function hostnames(value: unknown, option: string): string[] | undefined {
       `McpModule: \`http.${option}\` must be a list of hostnames, such as ["localhost", "app.example.com"]` +
         (option === 'allowedOrigins' ? ', or false to turn the Origin check off.' : '.'),
     );
+  }
+  for (const item of value as string[]) {
+    if (MORE_THAN_A_HOSTNAME.test(item) && !(option === 'allowedOrigins' && EXTENSION_WILDCARD.test(item))) {
+      logger.warn(
+        `\`http.${option}\`: ${JSON.stringify(item)} matches no request. List hostnames, without a scheme or a port, such as "app.example.com".`,
+      );
+    }
   }
   return [...value];
 }
