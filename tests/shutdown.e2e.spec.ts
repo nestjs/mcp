@@ -6,7 +6,7 @@ import { EventEmitter, once } from 'node:events';
 import { Injectable, Module, type INestApplication } from '@nestjs/common';
 import type { Client } from '@modelcontextprotocol/client';
 import { McpHttpService, McpModule, Tool } from '../lib/index.js';
-import { adapters, createApp, urlOf } from './support/adapters.js';
+import { adapters, createApp, isNestAtLeast, urlOf } from './support/adapters.js';
 import { connect, text } from './support/clients.js';
 import { messageOf, modernRequest } from './support/raw.js';
 
@@ -52,7 +52,8 @@ describe.each(adapters.map((adapter) => adapter.name))('shutdown on %s', (adapte
     expect(await messageOf(raw)).toMatchObject({ id: 1, result: { resultType: 'complete' } });
   });
 
-  it('lets a call in progress finish', async () => {
+  // Before 12.7.4, Fastify keeps the connection of a call that ends during the shutdown open for about 70 seconds.
+  it.skipIf(adapter === 'fastify' && !isNestAtLeast(7, 4))('lets a call in progress finish', async () => {
     const { events } = app.get(ReportTools);
     await client.listen({ toolsListChanged: true });
     const started = once(events, 'started');
