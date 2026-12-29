@@ -14,6 +14,7 @@ export type {
   McpPrimitives,
   McpServing,
   McpStdioOptions,
+  McpTracer,
 } from './interfaces/index.js';
 
 // Tools, resources, prompts: decorators on provider methods, and what the methods receive
