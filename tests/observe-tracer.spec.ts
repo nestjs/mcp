@@ -2,9 +2,9 @@
  * The `tracer` option: `@nestjs/observe` cannot be imported here, as in an application bundled with its dependencies,
  * so its TracerService is passed to the module.
  */
-import { Injectable, Logger, Module, type DynamicModule, type Provider } from '@nestjs/common';
+import { Injectable, Logger, Module, type DynamicModule, type Provider, type Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { McpModule, Prompt, Resource, Tool } from '../lib/index.js';
+import { McpModule, Prompt, Resource, Tool, type McpTracer } from '../lib/index.js';
 import { connectMcpClient } from '../lib/testing/index.js';
 
 /** Without a name, as a minifier may leave it. */
@@ -82,4 +82,11 @@ it('leaves MCP calls unnamed, without a warning, when no tracer is passed', asyn
 it('warns, and still answers calls, when the application does not provide the tracer', async () => {
   expect(await callEverything(McpModule.forRoot({ ...server, tracer: Tracer }), [])).toEqual([]);
   expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('is ObserveModule imported?'));
+});
+
+it('warns that the method is missing when the class provided is not a tracer', async () => {
+  class NotATracer {}
+  const mcp = McpModule.forRoot({ ...server, tracer: NotATracer as Type<McpTracer> });
+  expect(await callEverything(mcp, [Tracer, NotATracer])).toEqual([]);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('`setOperationId()`'));
 });

@@ -25,7 +25,9 @@ export class McpObserve implements OnApplicationBootstrap {
     const passed = this.options.tracer;
     this.tracer = this.findTracer(passed ?? (await importTracerClass()));
     if (passed && !this.tracer) {
-      this.logger.warn('No `tracer` found in this application (is ObserveModule imported?); MCP calls are not named.');
+      this.logger.warn(
+        'The application provides no `tracer` with a `setOperationId()` method (is ObserveModule imported?); MCP calls are not named.',
+      );
     }
   }
 

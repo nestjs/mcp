@@ -151,7 +151,7 @@ export interface McpModuleOptions {
   stdio?: McpStdioOptions;
   /**
    * `TracerService` from `@nestjs/observe`, for an application where the module cannot import the package itself, such
-   * as one bundled with its dependencies.
+   * as one bundled with its dependencies. When set, the installed package is never tried instead.
    */
   tracer?: Type<McpTracer>;
 }
