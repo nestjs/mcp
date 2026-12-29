@@ -1,43 +1,44 @@
-import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnApplicationBootstrap, type Type } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import type { McpModuleOptions, McpTracer } from '../interfaces/mcp-module-options.interface.js';
+import { MCP_MODULE_OPTIONS } from '../mcp.constants.js';
 
 /** A variable, so that bundlers and the compiler leave the optional package alone. */
 const OBSERVE_PACKAGE: string = '@nestjs/observe';
 
-/** The part of `@nestjs/observe`'s `TracerService` used here. */
-interface ObserveTracer {
-  setOperationId(operationId: string): void;
-}
-
 /**
  * Names NestJS Observe operations after MCP calls (`tools/call add`), when `@nestjs/observe` is installed and its
  * module imported: every call arrives as the same `POST /mcp`, which would otherwise be all an operation is called.
- * Nothing happens without it; it is never a dependency.
+ * Nothing happens without it; it is never a dependency. A bundled application passes the class as `tracer`.
  */
 @Injectable()
 export class McpObserve implements OnApplicationBootstrap {
   private readonly logger = new Logger('McpModule');
-  private tracer: ObserveTracer | undefined;
+  private tracer: McpTracer | undefined;
 
-  constructor(private readonly moduleRef: ModuleRef) {}
+  constructor(
+    private readonly moduleRef: ModuleRef,
+    @Inject(MCP_MODULE_OPTIONS) private readonly options: McpModuleOptions,
+  ) {}
 
   async onApplicationBootstrap() {
-    let observe: { TracerService?: abstract new (...args: never[]) => ObserveTracer };
-    try {
-      observe = await import(OBSERVE_PACKAGE);
-    } catch {
-      return; // not installed
+    const passed = this.options.tracer;
+    this.tracer = this.findTracer(passed ?? (await importTracerClass()));
+    if (passed && !this.tracer) {
+      this.logger.warn('No `tracer` found in this application (is ObserveModule imported?); MCP calls are not named.');
     }
-    if (!observe.TracerService) {
-      return;
+  }
+
+  /** The application's instance of the class: none when it does not import ObserveModule. */
+  private findTracer(tracerClass: Type<McpTracer> | undefined): McpTracer | undefined {
+    if (!tracerClass) {
+      return undefined;
     }
     try {
-      const tracer = this.moduleRef.get(observe.TracerService, { strict: false });
-      if (typeof tracer?.setOperationId === 'function') {
-        this.tracer = tracer;
-      }
+      const tracer = this.moduleRef.get(tracerClass, { strict: false });
+      return typeof tracer?.setOperationId === 'function' ? tracer : undefined;
     } catch {
-      // Installed, but ObserveModule is not imported by this application.
+      return undefined;
     }
   }
 
@@ -52,5 +53,15 @@ export class McpObserve implements OnApplicationBootstrap {
       this.tracer = undefined;
       this.logger.warn(`NestJS Observe could not name the operation; MCP calls are no longer named: ${String(error)}`);
     }
+  }
+}
+
+/** Observe's `TracerService`, when the package is installed and not part of a bundle. */
+async function importTracerClass(): Promise<Type<McpTracer> | undefined> {
+  try {
+    const observe: { TracerService?: Type<McpTracer> } = await import(OBSERVE_PACKAGE);
+    return observe.TracerService;
+  } catch {
+    return undefined;
   }
 }

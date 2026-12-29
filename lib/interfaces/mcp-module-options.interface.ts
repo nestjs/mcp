@@ -76,6 +76,11 @@ export interface McpStdioOptions {
   legacy?: 'serve' | 'reject';
 }
 
+/** What MCP calls are named with: the part of `@nestjs/observe`'s `TracerService` the module uses. */
+export interface McpTracer {
+  setOperationId(operationId: string): void;
+}
+
 /** `forRoot()`'s options, and what the `forRootAsync()` factory returns. */
 export interface McpModuleOptions {
   /** The server's name, reported to clients (`serverInfo.name`). */
@@ -144,6 +149,11 @@ export interface McpModuleOptions {
   /** OAuth for the HTTP endpoint. Without it, the endpoint accepts every request its route lets through. */
   auth?: McpAuthOptions;
   stdio?: McpStdioOptions;
+  /**
+   * `TracerService` from `@nestjs/observe`, for an application where the module cannot import the package itself, such
+   * as one bundled with its dependencies.
+   */
+  tracer?: Type<McpTracer>;
 }
 
 /**
