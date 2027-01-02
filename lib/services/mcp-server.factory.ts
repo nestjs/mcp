@@ -65,6 +65,7 @@ export class McpServerFactory {
       {
         ...(instructions !== undefined && { instructions }),
         ...(extensions !== undefined && { extensions }),
+        ...(this.options.openTelemetry && { openTelemetry: true }),
       },
     );
 

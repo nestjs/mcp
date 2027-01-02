@@ -140,6 +140,12 @@ export interface McpModuleOptions {
     | ((
         serving: McpServing,
       ) => readonly ServerExtension[] | undefined | Promise<readonly ServerExtension[] | undefined>);
+  /**
+   * Passed to the SDK's `McpServer` as its `openTelemetry` option: a span and a duration metric for every MCP request
+   * and notification, through the global OpenTelemetry API, including the errors the SDK answers itself. Nothing is
+   * recorded until the application registers an OpenTelemetry SDK. Default `false`.
+   */
+  openTelemetry?: boolean;
   http?: McpHttpOptions;
   /** OAuth for the HTTP endpoint. Without it, the endpoint accepts every request its route lets through. */
   auth?: McpAuthOptions;
